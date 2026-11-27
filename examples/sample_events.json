@@ -1,0 +1,72 @@
+{
+  "events": [
+    {
+      "type": "open",
+      "position_id": "LP-ALICE",
+      "owner": "alice",
+      "tick_lower": 100,
+      "tick_upper": 200,
+      "liquidity": 3
+    },
+    {
+      "type": "open",
+      "position_id": "LP-BOB",
+      "owner": "bob",
+      "tick_lower": 150,
+      "tick_upper": 300,
+      "liquidity": 7
+    },
+    {
+      "type": "fee",
+      "tick": 120,
+      "token": 0,
+      "amount": 90
+    },
+    {
+      "type": "fee",
+      "tick": 170,
+      "token": 0,
+      "amount": 100
+    },
+    {
+      "type": "fee",
+      "tick": 250,
+      "token": 1,
+      "amount": 14
+    },
+    {
+      "type": "transfer",
+      "position_id": "LP-ALICE",
+      "new_owner": "carol"
+    },
+    {
+      "type": "claim",
+      "position_id": "LP-ALICE",
+      "owner": "carol",
+      "token": 0
+    },
+    {
+      "type": "claim",
+      "position_id": "LP-ALICE",
+      "owner": "alice",
+      "token": 0
+    },
+    {
+      "type": "modify",
+      "position_id": "LP-BOB",
+      "liquidity": 0
+    },
+    {
+      "type": "fee",
+      "tick": 170,
+      "token": 0,
+      "amount": 50
+    },
+    {
+      "type": "claim",
+      "position_id": "LP-BOB",
+      "owner": "bob",
+      "token": 1
+    }
+  ]
+}
