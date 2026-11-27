@@ -10,6 +10,9 @@
 3. 仓位区间为左闭右开 ``[tick_lower, tick_upper)``。
 4. 减仓到零不删除仓位，未领额保留；转让只换持有人，未领额随仓位交接。
 5. 领取只付整数部分（向下取整），最小单位以下的零头留在仓位上。
+6. ``clone()`` 深拷贝分叉点状态（仓位、Fenwick 树、计数器），
+   配合构造时覆盖全部相关开仓边界的坐标压缩，支持换叉后各分支
+   从同一分叉点独立续放、并可引入新价格档。
 """
 
 from __future__ import annotations
@@ -50,6 +53,15 @@ class Fenwick:
         self.n = len(coords)
         self._index = {c: i for i, c in enumerate(coords)}
         self.tree: list[Any] = [0] * (self.n + 1)
+
+    def _clone(self) -> "Fenwick":
+        """复制树内容；坐标与索引构造后不再变更，直接共享。"""
+        other = object.__new__(Fenwick)
+        other.coords = self.coords
+        other.n = self.n
+        other._index = self._index
+        other.tree = list(self.tree)
+        return other
 
     def _add(self, boundary_index: int, value: Any) -> None:
         i = boundary_index + 1  # BIT 下标从 1 开始
@@ -154,6 +166,46 @@ class PoolReplayEngine:
 
         self.charged_total = [0, 0]  # 已入账手续费总额（整数最小单位）
         self.paid_total = [0, 0]     # 已实领总额
+
+        self._handlers = self._build_handlers()
+
+    def _build_handlers(self) -> dict[str, Any]:
+        return {
+            "open": self._handle_open,
+            "modify": self._handle_modify,
+            "close": self._handle_close,
+            "transfer": self._handle_transfer,
+            "claim": self._handle_claim,
+            "fee": self._handle_fee,
+        }
+
+    def clone(self) -> "PoolReplayEngine":
+        """深拷贝当前状态，得到从同一分叉点独立续放的引擎。
+
+        坐标压缩在构造时已覆盖全部相关事件的开仓边界，clone 共享坐标、
+        复制树与仓位，后续各分支引入新价格档的开仓互不干扰。
+        """
+        other = object.__new__(PoolReplayEngine)
+        other.raw_events = []
+        other.coords = self.coords
+        other.bit_fee = [tree._clone() for tree in self.bit_fee]
+        other.bit_liq = self.bit_liq._clone()
+        other.positions = {
+            pid: Position(
+                position_id=p.position_id,
+                owner=p.owner,
+                tick_lower=p.tick_lower,
+                tick_upper=p.tick_upper,
+                liquidity=p.liquidity,
+                fee_growth_last=list(p.fee_growth_last),
+                unclaimed=list(p.unclaimed),
+            )
+            for pid, p in self.positions.items()
+        }
+        other.charged_total = list(self.charged_total)
+        other.paid_total = list(self.paid_total)
+        other._handlers = other._build_handlers()
+        return other
 
     # ----------------------------- 内部工具 ----------------------------- #
     def _growth_inside(self, tl: int, tu: int, token: int) -> Fraction:
@@ -313,45 +365,34 @@ class PoolReplayEngine:
         }
 
     # ------------------------------- 主流程 ------------------------------ #
-    def replay(self) -> dict[str, Any]:
-        handlers = {
-            "open": self._handle_open,
-            "modify": self._handle_modify,
-            "close": self._handle_close,
-            "transfer": self._handle_transfer,
-            "claim": self._handle_claim,
-            "fee": self._handle_fee,
-        }
-        raw = self.raw_events if isinstance(self.raw_events, list) else []
-        results: list[dict[str, Any]] = []
+    def process_event(self, seq: int, ev: Any) -> dict[str, Any]:
+        """处理单条事件并返回逐条结果；拒绝时不做任何状态改动。"""
+        try:
+            if not isinstance(ev, dict):
+                raise ReplayError("INVALID_EVENT", "事件必须是 JSON 对象")
+            event_type = ev.get("type")
+            handler = self._handlers.get(event_type)
+            if handler is None:
+                raise ReplayError(
+                    "UNKNOWN_EVENT_TYPE",
+                    f"未知事件类型 {event_type!r}，"
+                    f"支持：{sorted(self._handlers)}",
+                )
+            data = handler(ev)
+            return {"seq": seq, "status": "accepted", "event": ev, **data}
+        except ReplayError as exc:
+            # 拒绝时不做任何状态改动，余额照旧
+            return {
+                "seq": seq,
+                "status": "rejected",
+                "event": ev if isinstance(ev, dict) else {"raw": str(ev)},
+                "error_code": exc.code,
+                "error": exc.message,
+            }
 
-        for seq, ev in enumerate(raw):
-            try:
-                if not isinstance(ev, dict):
-                    raise ReplayError("INVALID_EVENT", "事件必须是 JSON 对象")
-                event_type = ev.get("type")
-                handler = handlers.get(event_type)
-                if handler is None:
-                    raise ReplayError(
-                        "UNKNOWN_EVENT_TYPE",
-                        f"未知事件类型 {event_type!r}，"
-                        f"支持：{sorted(handlers)}",
-                    )
-                data = handler(ev)
-                results.append(
-                    {"seq": seq, "status": "accepted", "event": ev, **data}
-                )
-            except ReplayError as exc:
-                # 拒绝时不做任何状态改动，余额照旧
-                results.append(
-                    {
-                        "seq": seq,
-                        "status": "rejected",
-                        "event": ev if isinstance(ev, dict) else {"raw": str(ev)},
-                        "error_code": exc.code,
-                        "error": exc.message,
-                    }
-                )
+    def replay(self) -> dict[str, Any]:
+        raw = self.raw_events if isinstance(self.raw_events, list) else []
+        results = [self.process_event(seq, ev) for seq, ev in enumerate(raw)]
 
         return {
             "event_count": len(raw),

@@ -1,0 +1,93 @@
+{
+  "common_prefix": [
+    {
+      "hash": "0xP1",
+      "events": [
+        {"type": "open", "position_id": "LP-A", "owner": "alice",
+         "tick_lower": 0, "tick_upper": 10, "liquidity": 1},
+        {"type": "open", "position_id": "LP-B", "owner": "bob",
+         "tick_lower": 0, "tick_upper": 10, "liquidity": 2}
+      ]
+    },
+    {
+      "hash": "0xP2",
+      "events": [
+        {"type": "fee", "tick": 5, "token": 0, "amount": 10}
+      ]
+    }
+  ],
+  "old_branch": [
+    {
+      "hash": "0xO1",
+      "events": [
+        {"type": "fee", "tick": 5, "token": 0, "amount": 2}
+      ]
+    },
+    {
+      "hash": "0xO2",
+      "events": [
+        {"type": "claim", "position_id": "LP-A", "owner": "alice", "token": 0,
+         "tx_hash": "0xT1", "log_index": 0},
+        {"type": "claim", "position_id": "LP-B", "owner": "bob", "token": 0,
+         "tx_hash": "0xT2", "log_index": 0}
+      ]
+    }
+  ],
+  "candidate_branches": [
+    {
+      "branch_id": "cand-1-fee-block-dropped",
+      "blocks": [
+        {
+          "hash": "0xC1",
+          "events": [
+            {"type": "claim", "position_id": "LP-A", "owner": "alice", "token": 0,
+             "tx_hash": "0xT1", "log_index": 0},
+            {"type": "claim", "position_id": "LP-B", "owner": "bob", "token": 0,
+             "tx_hash": "0xT2", "log_index": 0}
+          ]
+        }
+      ]
+    },
+    {
+      "branch_id": "cand-2-new-tick-range",
+      "blocks": [
+        {
+          "hash": "0xD1",
+          "events": [
+            {"type": "open", "position_id": "LP-C", "owner": "carol",
+             "tick_lower": 10, "tick_upper": 20, "liquidity": 5},
+            {"type": "fee", "tick": 5, "token": 0, "amount": 2},
+            {"type": "fee", "tick": 15, "token": 0, "amount": 25}
+          ]
+        },
+        {
+          "hash": "0xD2",
+          "events": [
+            {"type": "claim", "position_id": "LP-A", "owner": "alice", "token": 0,
+             "tx_hash": "0xT1", "log_index": 0},
+            {"type": "claim", "position_id": "LP-B", "owner": "alice", "token": 0,
+             "tx_hash": "0xT2", "log_index": 0},
+            {"type": "claim", "position_id": "LP-C", "owner": "carol", "token": 0,
+             "tx_hash": "0xT3", "log_index": 0}
+          ]
+        }
+      ]
+    },
+    {
+      "branch_id": "cand-3-zero-payout",
+      "blocks": [
+        {
+          "hash": "0xE1",
+          "events": [
+            {"type": "claim", "position_id": "LP-A", "owner": "alice", "token": 0,
+             "tx_hash": "0xT1", "log_index": 0},
+            {"type": "claim", "position_id": "LP-A", "owner": "alice", "token": 0,
+             "tx_hash": "0xT4", "log_index": 0},
+            {"type": "claim", "position_id": "LP-B", "owner": "bob", "token": 1,
+             "tx_hash": "0xT2", "log_index": 0}
+          ]
+        }
+      ]
+    }
+  ]
+}
